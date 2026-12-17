@@ -1,15 +1,17 @@
-// Note: This example is referenced from the official docs
-// https://actix.rs/docs/server/
-
-use actix_web::{
- get,
- http::StatusCode,
- HttpRequest,
- HttpResponse,
- Responder
-};
+use actix_web::{HttpRequest, HttpResponse, Responder, get, http::StatusCode, post, web};
+use actix_web_tonic::ShutdownHandle;
 
 #[get("/")]
-async fn index(_req: HttpRequest) -> impl Responder { "Welcome!" }
+pub async fn index(_req: HttpRequest) -> impl Responder {
+	"Welcome!"
+}
 
-pub async fn teapot(_req: HttpRequest) -> impl Responder { HttpResponse::new(StatusCode::IM_A_TEAPOT).set_body("I like a green tea.🍵") }
+pub async fn teapot(_req: HttpRequest) -> impl Responder {
+	HttpResponse::build(StatusCode::IM_A_TEAPOT).body("I like a green tea.🍵")
+}
+
+#[post("/shutdown")]
+pub async fn shutdown_endpoint(shutdown: web::Data<ShutdownHandle>) -> impl Responder {
+	shutdown.shutdown();
+	"Shutting down both actix-web and tonic..."
+}

@@ -1,87 +1,113 @@
-[![github]](https://github.com/usagi/actix-web-tonic)&ensp;[![crates-io]](https://crates.io/crates/actix-web-tonic)&ensp;[![docs-rs]](https://docs.rs/actix-web-tonic)<br>
-[![Build Status](https://travis-ci.org/usagi/actix-web-tonic.svg?branch=master)](https://travis-ci.org/usagi/actix-web-tonic)
+[![github]](https://github.com/usagi/actix-web-tonic)&ensp;[![crates-io]](https://crates.io/crates/actix-web-tonic)&ensp;[![docs-rs]](https://docs.rs/actix-web-tonic)&ensp;[![ci]](https://github.com/usagi/actix-web-tonic/actions/workflows/ci.yml)
 
 [github]: https://img.shields.io/badge/github-8da0cb?style=for-the-badge&labelColor=555555&logo=github
 [crates-io]: https://img.shields.io/badge/crates.io-fc8d62?style=for-the-badge&labelColor=555555&logo=rust
-[docs-rs]: https://img.shields.io/badge/docs.rs-66c2a5?style=for-the-badge&labelColor=555555&logoColor=white&logo=data:image/svg+xml;base64,PHN2ZyByb2xlPSJpbWciIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgdmlld0JveD0iMCAwIDUxMiA1MTIiPjxwYXRoIGZpbGw9IiNmNWY1ZjUiIGQ9Ik00ODguNiAyNTAuMkwzOTIgMjE0VjEwNS41YzAtMTUtOS4zLTI4LjQtMjMuNC0zMy43bC0xMDAtMzcuNWMtOC4xLTMuMS0xNy4xLTMuMS0yNS4zIDBsLTEwMCAzNy41Yy0xNC4xIDUuMy0yMy40IDE4LjctMjMuNCAzMy43VjIxNGwtOTYuNiAzNi4yQzkuMyAyNTUuNSAwIDI2OC45IDAgMjgzLjlWMzk0YzAgMTMuNiA3LjcgMjYuMSAxOS45IDMyLjJsMTAwIDUwYzEwLjEgNS4xIDIyLjEgNS4xIDMyLjIgMGwxMDMuOS01MiAxMDMuOSA1MmMxMC4xIDUuMSAyMi4xIDUuMSAzMi4yIDBsMTAwLTUwYzEyLjItNi4xIDE5LjktMTguNiAxOS45LTMyLjJWMjgzLjljMC0xNS05LjMtMjguNC0yMy40LTMzLjd6TTM1OCAyMTQuOGwtODUgMzEuOXYtNjguMmw4NS0zN3Y3My4zek0xNTQgMTA0LjFsMTAyLTM4LjIgMTAyIDM4LjJ2LjZsLTEwMiA0MS40LTEwMi00MS40di0uNnptODQgMjkxLjFsLTg1IDQyLjV2LTc5LjFsODUtMzguOHY3NS40em0wLTExMmwtMTAyIDQxLjQtMTAyLTQxLjR2LS42bDEwMi0zOC4yIDEwMiAzOC4ydi42em0yNDAgMTEybC04NSA0Mi41di03OS4xbDg1LTM4Ljh2NzUuNHptMC0xMTJsLTEwMiA0MS40LTEwMi00MS40di0uNmwxMDItMzguMiAxMDIgMzguMnYuNnoiPjwvcGF0aD48L3N2Zz4K
+[docs-rs]: https://img.shields.io/badge/docs.rs-66c2a5?style=for-the-badge&labelColor=555555&logo=docs.rs
+[ci]: https://img.shields.io/github/actions/workflow/status/usagi/actix-web-tonic/ci.yml?style=for-the-badge&labelColor=555555&logo=githubactions&label=CI
 
-!(image1)[https://imgur.com/5qaPfr3.png]
+![actix-web-tonic](https://imgur.com/5qaPfr3.png)
 
 # actix-web-tonic
 
-- `actix-web-tonic` is the concurrent runner of `actix-web` + `tonic`.
-- You can build a rich and fast server app using Web + gRPC so easily with the crate.
+Concurrent runner and coordinated graceful-shutdown bridge for **[`actix-web`](https://crates.io/crates/actix-web)** (`4.x`) HTTP/WebSocket servers and **[`tonic`](https://crates.io/crates/tonic)** (`0.14`) gRPC servers inside a single Rust process.
 
-## Usage
+## Highlights (`v2.0.0`)
 
-1. Implement your `actix-web` server same as basically coding, and get the future:
+- **Coordinated Graceful Shutdown (`ShutdownHandle`)**: Unifies `Ctrl+C` (`SIGINT`), Unix `SIGTERM` (`docker stop` / Kubernetes / systemd), programmatic shutdown endpoints (`shutdown.shutdown()`), `actix_web::dev::ServerHandle::stop(true)`, and `tonic`'s `.serve_with_shutdown(addr, shutdown.wait_owned())` so in-flight HTTP and gRPC requests drain cleanly together.
+- **Mutual Fail-Fast Supervision**: If either server fails to bind or exits unexpectedly, the peer is immediately signaled to drain within a configurable timeout instead of hanging half-alive.
+- **Aligned with Latest `tonic 0.14` (`grpc/grpc-rust`)**:
+  - Depends only on `tonic`'s minimal `features = ["server"]` (without pulling in `router`/`axum`, `channel`, or `prost` into `actix-web-tonic` itself).
+  - Generic `ActixWebTonicError<E = tonic::transport::Error>` supports both `tonic::transport::Server` out of the box and custom transports such as `tonic::service::Routes::into_axum_router()` on `axum::serve` (`std::io::Error`), Unix domain sockets, and future `grpc/grpc-rust` server transports.
+- **Backward-Compatible `invoke` & `async_main`**: Existing `actix_web_tonic::invoke(actix_future, tonic_future, workers)` call sites continue to work (and `workers = 0` now auto-detects CPU parallelism).
 
-```rust
-let actix_future = HttpServer::new(|| { App::new().service(...
-                   ...brabrabra...
-                   .bind("[::1]:50000").unwrap()
-                   .workers(8) // <- # of workers setting is here in actix-web.
-                   .run(); // <- this type is `Service`, it's an `impl` of `Future`.
-```
-
-2. Implement your `tonic` server same as basically coding, and get the future:
-
+## Server Usage (Recommended Coordinated Mode)
 
 ```rust
-let tonic_future = Server::builder().add_service(...
-                   ...brabrabra...
-                   ...serve(addr); // <- this type is a simple `Future` of `asyncl`.
-```
+use actix_web::{App, HttpResponse, HttpServer, http::StatusCode, web};
+use actix_web_tonic::{ActixWebTonicError, RunnerConfig, ShutdownHandle, invoke_coordinated};
+use tonic::transport::Server;
 
-3. Invoke in concurrent both of your actix-web future and your tonic future:
+fn main() -> Result<(), ActixWebTonicError> {
+	let shutdown = ShutdownHandle::new();
+	let config = RunnerConfig::with_tokio_workers(0); // 0 = auto-detect available CPU cores
 
-```rust
-let tonic_worker_threads = 16; // <- # of workers setting is here in tonic.(=# of tokio workers)
-let result = actix_web_tonic::invoke(actix_future, tonic_future, tonic_worker_threads);
-```
+	invoke_coordinated(config, shutdown, |sd| {
+		let actix_server = HttpServer::new(|| {
+			App::new().route(
+				"/teapot",
+				web::get().to(|| async { HttpResponse::build(StatusCode::IM_A_TEAPOT).body("I like a green tea.🍵") }),
+			)
+		})
+		.disable_signals() // let `ShutdownHandle` coordinate Ctrl+C across both servers
+		.bind("[::1]:50000")
+		.map_err(ActixWebTonicError::Runtime)?
+		.workers(2)
+		.run();
 
-And then, test your server:
+		let grpc_addr = "[::1]:50001".parse().unwrap();
+		let tonic_future = Server::builder()
+			.add_service(GreeterServer::new(MyGreeter::default()))
+			.serve_with_shutdown(grpc_addr, sd.wait_owned());
 
-```zsh
-# gRPC:
-$ grpcurl -plaintext -import-path ./proto -proto helloworld.proto -d '{"name": "Tonic"}' '[::1]:50001' helloworld.Greeter/SayHello
-{
-  "message": "Hello Tonic!"
+		Ok((actix_server, tonic_future))
+	})
 }
 ```
 
-```zsh
-# Web:
-$ curl '[::1]:50000/teapot' -v
-*   Trying ::1:50000...
-* TCP_NODELAY set
-* Connected to ::1 (::1) port 50000 (#0)
-> GET /teapot HTTP/1.1
-> Host: [::1]:50000
-> User-Agent: curl/7.68.0
-> Accept: */*
->
-* Mark bundle as not supporting multiuse
-< HTTP/1.1 418 I'm a teapot
-< content-length: 23
-< date: Sun, 01 May 2022 23:29:41 GMT
-<
-* Connection #0 to host ::1 left intact
-I like a green tea.🍵%
+## Calling the gRPC Service from Another Rust Program (gRPC Client)
+
+Because `actix-web-tonic` runs standard `tonic` over HTTP/2 on your configured gRPC port (e.g. `[::1]:50001`), any `tonic`-generated client connects directly using `http://` (or `https://` with TLS):
+
+1. Add `tonic`, `prost`, `tonic-prost`, and `tokio` to your client crate's `Cargo.toml` (with `tonic-prost-build` in `[build-dependencies]` compiling the shared `.proto` file).
+2. Connect and invoke RPC methods with the generated `<Service>Client`:
+
+```rust
+pub mod hello_world {
+	tonic::include_proto!("helloworld");
+}
+
+use hello_world::{HelloRequest, greeter_client::GreeterClient};
+use tonic::Request;
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+	let mut client = GreeterClient::connect("http://[::1]:50001").await?;
+	let reply = client
+		.say_hello(Request::new(HelloRequest {
+			name: String::from("Tonic from Rust"),
+		}))
+		.await?;
+
+	println!("RESPONSE = {}", reply.into_inner().message);
+	Ok(())
+}
 ```
 
-- Want you all of the example?
-  - => The full example is here: [examples/simple/](examples/simple/)
+A complete runnable server + Rust gRPC client project is included in **[`examples/simple/`](examples/simple/)**:
 
-## Motivation and Notes
+```sh
+cd examples/simple
+# Terminal 1 — start concurrent actix-web (:50000) + tonic gRPC (:50001) server:
+cargo run --bin server
 
-- I had try implements a single bin process actix-web + tonic service but it was little hard to code for every works. Then, I publish this crate. It will be a good little helps to the `future` of me, and ofcourse you who looks this crate.💕
-- Of course, this crate is for servers. If your goal is not to provide a server, you want to complete an applications, you will also need crates for the client side to fight WASM, HTML/CSS and UI/UX.💪
+# Terminal 2 — call the gRPC service from Rust:
+cargo run --bin client
 
-## LICENSE
+# Or test via curl / grpcurl:
+curl http://[::1]:50000/teapot -v
+grpcurl -plaintext -import-path ./proto -proto helloworld.proto -d '{"name": "Tonic"}' '[::1]:50001' helloworld.Greeter/SayHello
+```
+
+## `tonic 0.14` (`grpc/grpc-rust`) Notes & Custom Transports
+
+- **`tonic-prost` / `tonic-prost-build` (`0.14+`)**: Since `tonic 0.14` (now maintained under [`grpc/grpc-rust`](https://github.com/grpc/grpc-rust)), `prost` codecs and codegen live in `tonic-prost` and `tonic-prost-build` (`tonic_prost_build::configure().compile_protos(...)`). See [`examples/simple/Cargo.toml`](examples/simple/Cargo.toml) and [`examples/simple/build.rs`](examples/simple/build.rs) for a ready-to-copy setup.
+- **`tonic-web` / `tonic-health` / `tonic-reflection` / TLS**: Works seamlessly with all `tonic 0.14` layers and modular TLS features (`tls-aws-lc`, `tls-ring`, `tls-native-roots`, `tls-webpki-roots`).
+- **Custom Transports (`Routes::into_axum_router()`, `axum::serve`, UDS)**: `invoke_coordinated` and `async_runner::run_coordinated` are generic over the gRPC error type `E` (`ActixWebTonicError<E = tonic::transport::Error>`). For example, serving `tonic::service::Routes` over `axum::serve` (`Result<(), std::io::Error>`) works directly with `.with_graceful_shutdown(sd.wait_owned())` and `Result<(), ActixWebTonicError<std::io::Error>>`.
+
+## License
 
 - [MIT](LICENSE.md)
 
 ## Author
 
-- USAGI.NETWORK / Usagi Ito <https://github.com/usagi/>
+- USAGI.NETWORK / Usagi Ito <https://usagi.network>

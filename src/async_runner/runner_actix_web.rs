@@ -1,10 +1,12 @@
-use futures::future::Future;
-use std::io::Error;
+//! Legacy-compatible `actix-web` future runner helper.
 
-pub async fn actix_main(actix_future: impl Future<Output = Result<(), Error>>) -> std::io::Result<()>
-{
- let fake_future = futures::future::ok::<(), ()>(());
- let r = futures::future::join(actix_future, fake_future);
- r.await
-  .0
+use std::{future::Future, io::Error};
+
+/// Awaits an `actix-web` server future.
+///
+/// # Errors
+///
+/// Propagates any [`std::io::Error`] returned by `actix_future`.
+pub async fn actix_main(actix_future: impl Future<Output = Result<(), Error>>) -> std::io::Result<()> {
+	actix_future.await
 }
